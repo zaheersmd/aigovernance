@@ -1,0 +1,71 @@
+name: aegis
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      AEGIS_ORIGIN: https://${AEGIS_HOST:?supply hostname}
+    volumes: ["state:/data"]
+    tmpfs: ["/tmp:size=32m"]
+    networks: [private]
+  identity:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.12.0
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [private, outbound]
+    environment:
+      OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
+      OAUTH2_PROXY_PROVIDER: keycloak-oidc
+      OAUTH2_PROXY_OIDC_ISSUER_URL: ${ISSUER:?supply Keycloak realm issuer}
+      OAUTH2_PROXY_CLIENT_ID: aegis
+      OAUTH2_PROXY_CLIENT_SECRET: ${CLIENT_SECRET:?supply client secret}
+      OAUTH2_PROXY_COOKIE_SECRET: ${COOKIE_SECRET:?supply cookie secret}
+      OAUTH2_PROXY_COOKIE_SECURE: "true"
+      OAUTH2_PROXY_COOKIE_HTTPONLY: "true"
+      OAUTH2_PROXY_COOKIE_SAMESITE: lax
+      OAUTH2_PROXY_COOKIE_EXPIRE: 10m
+      OAUTH2_PROXY_REVERSE_PROXY: "true"
+      OAUTH2_PROXY_REDIRECT_URL: https://${AEGIS_HOST}/oauth2/callback
+      OAUTH2_PROXY_EMAIL_DOMAINS: ${EMAIL_DOMAIN:?supply verified email domain}
+      OAUTH2_PROXY_SET_XAUTHREQUEST: "true"
+      OAUTH2_PROXY_UPSTREAMS: static://202
+      OAUTH2_PROXY_CODE_CHALLENGE_METHOD: S256
+      OAUTH2_PROXY_SCOPE: openid profile email groups
+      OAUTH2_PROXY_REQUEST_LOGGING: "false"
+  edge:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    depends_on:
+      app: {condition: service_healthy}
+      identity: {condition: service_started}
+    networks: [private, ingress]
+    ports: ["443:443"]
+    environment:
+      AEGIS_HOST: ${AEGIS_HOST}
+      NGINX_ENVSUBST_FILTER: "^AEGIS_HOST$"
+    volumes:
+      - ./edge.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ${TLS_DIR:?supply external TLS path}:/certs:ro
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alerts.yml:/etc/prometheus/alerts.yml:ro
+      - metrics:/prometheus
+    networks: [private, monitoring]
+    ports: ["127.0.0.1:9090:9090"]
+networks:
+  private: {internal: true}
+  outbound: {}
+  ingress: {}
+  monitoring: {}
+volumes:
+  state: {}
+  metrics: {}
+

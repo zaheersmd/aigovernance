@@ -1,0 +1,17 @@
+groups:
+  - name: aegis
+    rules:
+      - alert: GovernanceUnavailable
+        expr: up{job="aegis"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: "Aegis metrics endpoint unavailable"}
+      - alert: GovernanceDependencyFailure
+        expr: increase(aegis_failures_total{status="503"}[5m]) > 0
+        labels: {severity: critical}
+        annotations: {summary: "Aegis reported a dependency failure"}
+      - alert: RepeatedAccessDenials
+        expr: increase(aegis_failures_total{status="403"}[5m]) > 20
+        labels: {severity: warning}
+        annotations: {summary: "Inspect denied Aegis API calls"}
+

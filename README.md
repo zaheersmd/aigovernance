@@ -1,5 +1,13 @@
 # Aegis AI Governance
 
+## Deployment candidate
+
+See [OPERATIONS.md](OPERATIONS.md) for the HTTPS deployment with Keycloak, OAuth2 Proxy, NGINX, FastAPI, SQLite and Prometheus. Use the deployment entry point `service:app` with the supplied Compose configuration. The deployment starts empty with deny-by-default policies, named roles, per-agent grants and operation-bound approvals. Use `guarded_client.py` with this deployment.
+
+For development use Python 3.13, install `requirements.txt` in a virtual environment and run `python -m unittest -v`. The service tests substitute a local session verifier. Validate actual identity, TLS, backup and monitoring integrations in staging before release.
+
+## Local demonstration only
+
 A single-machine pilot for testing governance across companies. Python 3.13, no additional packages. Extract the archive into a writable folder.
 
 ## Run

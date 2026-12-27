@@ -71,7 +71,7 @@ def evaluate(d,c,a,action,detail,actor):
     event(d,c,a,action,result,reason+' · '+detail,actor)
     return response
 
-def dispatch(d,path,key,x):
+def dispatch(d,path,key,x,identity=None):
     rows=lambda q,*args:[dict(r) for r in d.execute(q,args)]
     one=lambda q,*args: d.execute(q,args).fetchone()
     if path in ('/evaluate','/redeem'):
@@ -88,10 +88,15 @@ def dispatch(d,path,key,x):
         d.execute("UPDATE requests SET status='Used' WHERE id=?",(r['id'],))
         event(d,c,a,r['action'],'Redeemed',r['detail'],'Gateway')
         return dict(decision='Allow',action=r['action'],detail=r['detail'])
-    admin=secrets.compare_digest(key.encode(),ADMIN.encode())
-    scope=one("SELECT id FROM companies WHERE token=?",digest(key))
-    require(admin or scope)
-    actor='Group admin' if admin else 'Company admin'
+    if identity is None:
+        admin=secrets.compare_digest(key.encode(),ADMIN.encode())
+        scope=one("SELECT id FROM companies WHERE token=?",digest(key))
+        require(admin or scope)
+        actor='Group admin' if admin else 'Company admin'
+    else:
+        actor,tenant=identity
+        admin=tenant is None
+        scope=(tenant,)
     if path=='/state':
         where='' if admin else ' WHERE c='+str(scope[0])
         return dict(admin=admin,companies=rows('SELECT id,name,paused FROM companies'+where.replace(' c=',' id=')),
@@ -125,7 +130,7 @@ def dispatch(d,path,key,x):
         return dict(token=token)
     elif path=='/simulate':
         require(g)
-        return evaluate(d,c,a,field(x,'action'),field(x,'detail',240),'Simulation')
+        return evaluate(d,c,a,field(x,'action'),field(x,'detail',240),'Simulation' if identity is None else actor+' (test)')
     elif path in ('/pause','/rule'):
         if path=='/pause':
             require(type(x.get('paused'))==bool)
